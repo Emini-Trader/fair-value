@@ -109,3 +109,4 @@
 {"date": "2026-11-27", "dte": 18, "turn": false, "turn_kind": null, "model_offset": 11.4, "observed_basis": 10.76, "rate_pct": 4.977, "spot": 7297.49}
 {"date": "2026-11-30", "dte": 17, "turn": false, "turn_kind": null, "model_offset": 10.6, "observed_basis": 6.27, "rate_pct": 4.982, "spot": 7344.73}
 {"date": "2026-12-01", "dte": 16, "turn": false, "turn_kind": null, "model_offset": 10.83, "observed_basis": 11.05, "rate_pct": 5.056, "spot": 7404.2}
+{"date": "2026-12-02", "dte": 15, "turn": false, "turn_kind": null, "model_offset": 10.22, "observed_basis": 3.74, "rate_pct": 5.134, "spot": 7401.26}
