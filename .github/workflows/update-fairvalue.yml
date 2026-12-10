@@ -3,15 +3,12 @@ name: Update fair value
 # Recompute the front fair value for the NEXT session in the evening after the
 # US close (fair value is an end-of-day figure -- never intraday), commit the
 # snapshot, and let Vercel redeploy the static page.
-# NOTE: scheduled workflows only run on the repository's DEFAULT branch.
+# Triggered externally via workflow_dispatch (a scheduled Claude task fires it
+# at 05:41 UTC, Tue-Sat). GitHub's own `schedule:` cron was dropped: on this
+# repo it started anywhere from on time to ~16 h late, so it was unusable.
 
 on:
-  schedule:
-    # GitHub Actions on public repositories often suffer from significant scheduling
-    # delays (proven to be ~4 hours here). To target execution around 05:00 UTC 
-    # (01:00 AM NY time), we schedule it 4 hours early at 01:00 UTC.
-    - cron: "0 1 * * 2-6"
-  workflow_dispatch: {}        # allow manual runs from the Actions tab
+  workflow_dispatch: {}        # external scheduler + manual runs from the Actions tab
 
 permissions:
   contents: write
