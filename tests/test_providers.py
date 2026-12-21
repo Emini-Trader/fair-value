@@ -4,7 +4,7 @@ import datetime as dt
 
 import pytest
 
-from fairvalue.providers import base, dividends, fred, yahoo
+from fairvalue.providers import base, dividends, fred, treasury, yahoo
 
 
 class FakeResp:
@@ -85,6 +85,75 @@ def test_fred_funding_spread_lifts_zero_rate():
     assert lifted == pytest.approx(base_rate + 0.0055, abs=1e-9)
     # the raw curve knots are unaffected by the spread
     assert lifted == pytest.approx(0.059197, abs=1e-5)
+
+
+# --- Treasury.gov -----------------------------------------------------------
+
+_TREASURY_HEADER = 'Date,"1 Mo","1.5 Month","2 Mo","3 Mo","4 Mo","6 Mo","1 Yr","2 Yr"\n'
+
+
+def _treasury_opener(by_year, calls=None):
+    def opener(url, timeout):
+        if calls is not None:
+            calls.append(url)
+        for year, body in by_year.items():
+            if f"/{year}/all" in url:
+                return FakeResp(_TREASURY_HEADER + body)
+        return FakeResp(_TREASURY_HEADER)
+    return opener
+
+
+def test_parse_treasury_csv_orders_rows_and_skips_blanks():
+    text = _TREASURY_HEADER + (
+        "04/12/2024,5.40,5.39,5.38,5.35,5.30,5.20,4.90,4.70\n"
+        "04/11/2024,5.41,,5.37,5.36,5.31,5.21,4.91,4.71\n"
+        "not-a-date,1,2,3,4,5,6,7,8\n"
+    )
+    rows = treasury.parse_treasury_csv(text)
+    assert [d for d, _ in rows] == [dt.date(2024, 4, 11), dt.date(2024, 4, 12)]
+    assert rows[0][1]["3 Mo"] == 5.36
+    assert "1.5 Month" not in rows[0][1]  # blank cell left out
+
+
+def test_treasury_provider_matches_fred_knots_and_interpolation():
+    # Same knots / values as the FRED fake feed above -> identical rate.
+    opener = _treasury_opener(
+        {2024: "04/12/2024,5.40,5.39,5.38,5.35,5.30,5.20,4.90,4.70\n"}
+    )
+    rate = treasury.TreasuryRateProvider(opener=opener).zero_rate(dt.date(2024, 4, 15), 67)
+    assert rate == pytest.approx(0.053697, abs=1e-5)
+
+
+def test_treasury_provider_cutoff_ignores_newer_quotes():
+    opener = _treasury_opener({2024: (
+        "04/12/2024,9.00,9.00,9.00,9.00,9.00,9.00,9.00,9.00\n"
+        "04/11/2024,5.40,5.39,5.38,5.35,5.30,5.20,4.90,4.70\n"
+    )})
+    as_of = dt.date(2024, 4, 15)
+    fresh = treasury.TreasuryRateProvider(opener=opener).zero_rate(as_of, 91)
+    capped = treasury.TreasuryRateProvider(
+        opener=opener, cutoff=dt.date(2024, 4, 11)
+    ).zero_rate(as_of, 91)
+    assert fresh == pytest.approx(0.09)
+    assert capped == pytest.approx(0.0535)
+
+
+def test_treasury_provider_spans_new_year_and_caches_years():
+    calls = []
+    opener = _treasury_opener(
+        {2025: "12/31/2025,4.00,,,4.10,,4.20,4.30,4.40\n", 2026: ""}, calls
+    )
+    provider = treasury.TreasuryRateProvider(opener=opener)
+    # Jan 2: the lookback reaches into 2025, whose file holds the only quote.
+    assert provider.zero_rate(dt.date(2026, 1, 2), 91) == pytest.approx(0.041)
+    provider.zero_rate(dt.date(2026, 1, 2), 182)
+    assert sorted(u.split("/all")[0][-4:] for u in calls) == ["2025", "2026"]
+
+
+def test_treasury_provider_raises_without_quotes():
+    provider = treasury.TreasuryRateProvider(opener=_treasury_opener({}))
+    with pytest.raises(RuntimeError):
+        provider.zero_rate(dt.date(2024, 4, 15), 91)
 
 
 # --- Yahoo ------------------------------------------------------------------

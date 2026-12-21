@@ -27,7 +27,7 @@ from fairvalue.calendar import (  # noqa: E402
 )
 from fairvalue.session import compute_with_deferred_repo  # noqa: E402
 from fairvalue.providers.total_return import TotalReturnDividendProvider  # noqa: E402
-from fairvalue.providers.fred import FredRateProvider  # noqa: E402
+from fairvalue.providers.treasury import TreasuryRateProvider  # noqa: E402
 from fairvalue.providers.yahoo import ES_FRONT, SPX, YahooPriceProvider  # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parent / "data.json"
@@ -134,7 +134,7 @@ def resolve_dates(
 
 def build(session: dt.date, price_date: dt.date,
           price: YahooPriceProvider, divs: TotalReturnDividendProvider,
-          shape: FredRateProvider) -> dict:
+          shape: TreasuryRateProvider) -> dict:
     rep = compute_with_deferred_repo(session, price, divs, price_date=price_date, shape_provider=shape)
     deferred = next_quarterly_settlement(rep.expiry, on_or_after=False)
     mp = rep.mispricing or 0.0
@@ -221,7 +221,9 @@ def main(argv: list[str] | None = None) -> int:
 
     price = YahooPriceProvider()
     divs = TotalReturnDividendProvider()
-    shape = FredRateProvider()
+    # Treasury par curve straight from Treasury.gov (FRED's keyless CSV now
+    # refuses scripted clients). The cutoff is set once the price date is known.
+    shape = TreasuryRateProvider()
     # End-of-day rule: anchor to New York time and price the next session off the
     # last completed session's close (never today's intraday value). See
     # resolve_dates.
@@ -230,6 +232,10 @@ def main(argv: list[str] | None = None) -> int:
         now_et, _latest_common_close(price, now_et.date()),
         price_date=ns.price_date, session=ns.session,
     )
+    # Shape with the curve from the session before the price date -- what the
+    # FRED feed (one business day late) always delivered -- so switching source
+    # leaves the numbers unchanged and reruns are deterministic.
+    shape.cutoff = price_date - dt.timedelta(days=1)
 
     try:
         data = build(session, price_date, price, divs, shape)

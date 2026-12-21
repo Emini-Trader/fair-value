@@ -21,6 +21,7 @@ from .dividends import (
     estimate_dividend_points_from_yield,
 )
 from .fred import FredRateProvider, parse_fred_csv
+from .treasury import TreasuryRateProvider, parse_treasury_csv
 from .total_return import (
     TotalReturnDividendProvider,
     daily_dividend_points,
@@ -36,6 +37,8 @@ __all__ = [
     "interpolate_rate",
     "FredRateProvider",
     "parse_fred_csv",
+    "TreasuryRateProvider",
+    "parse_treasury_csv",
     "YahooPriceProvider",
     "SPX",
     "SPX_TOTAL_RETURN",
